@@ -1,38 +1,20 @@
 # Tab Auto Grouper
 
-A small Manifest V3 extension that groups tabs by local rules. Works on both Chrome and Firefox (140+) from the same source.
+Group open tabs by domain, URL text, or page title in Chrome and Firefox. Preview the matches, sort tabs within groups, and check how many duplicates would close. The extension runs on demand and processes tab URLs and titles locally.
 
-## Features
+[Chrome Web Store](https://chromewebstore.google.com/detail/tab-auto-grouper/amnbnlelmccdpdfgbnhpnecnecibcfeg) · [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/tab-auto-grouper/) · [Privacy policy](https://tadayukiokada.github.io/tab-auto-grouper/privacy.html) · [Load from source](#load-from-source)
 
-- Group tabs into native tab groups by domain, URL substring, or title keyword.
-- Reuses existing groups with the same name instead of creating duplicates, and merges duplicate-titled groups automatically.
-- Default groups for Email, Social Media, Video & Streaming, Shopping, News, Docs & Productivity, Dev & Coding, and AI Tools.
-- Close duplicate tabs.
-- Sort tabs: ungrouped tabs and tab groups are arranged left-to-right; tab groups can be pinned to either the left or right side (see Options below).
-- Edit rules with a field-based editor on the options page (name, color, domains, URL substrings, title keywords, with reordering).
-- Optional catch-all group for web (`http`/`https`) tabs that don't match any rule (off by default). When sorting, the catch-all group is placed after all other rule-based groups.
-- Export all settings to a JSON file and import them back.
-- Everything runs locally. No network calls are made.
+## Get started
 
-## Install
+1. Install the extension from your browser’s store and open **Tab Auto Grouper** from the toolbar.
+2. Choose **This window** or **All windows**. Check the colored rows to see which tabs match your rules. The preview shows counts, including any unmatched tabs.
+3. Select **Group tabs** or press `Alt+Shift+G`. Grouping reuses matching group names in each window and merges groups with duplicate names.
 
-**Chrome:**
+![The 0.2.0 popup in light and dark mode, comparing one window with all windows](docs/images/grouping-preview.png)
 
-1. Open `chrome://extensions`.
-2. Turn on `Developer mode`.
-3. Click `Load unpacked`.
-4. Select this `tab-auto-grouper` folder.
+**Check the scope before closing duplicates.** Grouping and duplicate removal both default to all normal windows. Changing **Group in** affects only grouping and its automatic sort. To limit duplicate removal, open **Settings → Duplicate Tabs → Window scope**.
 
-**Firefox** (140 or later — earlier versions lack the `tabGroups` WebExtensions API or the `data_collection_permissions` manifest key):
-
-1. Run `./build-firefox.sh` from this folder. Chrome and Firefox need different `manifest.json` background declarations and Firefox won't follow symlinks back to shared files, so this script copies the shared source into a `firefox-build/` folder together with `manifest.firefox.json` (renamed to `manifest.json`) — re-run it any time you change a source file.
-2. Open `about:debugging#/runtime/this-firefox`.
-3. Click `Load Temporary Add-on…`.
-4. Select `firefox-build/manifest.json`.
-
-Firefox unloads temporary add-ons when the browser closes, so you'll need to reload it each session (or package/sign it via [web-ext](https://github.com/mozilla/web-ext) for permanent installs). If you have `web-ext` installed, `web-ext run --source-dir=firefox-build` does steps 2–4 for you and auto-reloads on changes.
-
-## Use
+## Popup actions
 
 The **Group in** switch saves the grouping scope immediately. The popup lists matches in rule order, with each rule's color, a match percentage bar, and a separate ungrouped row. The group count includes a separate group for each window where a rule matches.
 
@@ -40,7 +22,7 @@ The **Group in** switch saves the grouping scope immediately. The popup lists ma
 - **Sort tabs** always works in the current window. It arranges the groups and sorts the tabs inside each group as well as ungrouped tabs.
 - **Close duplicates** displays its own window scope and the number of tabs that would close. If that count grows or the scope changes before the action starts, the popup refreshes so you can review it first.
 
-The default shortcut for grouping is `Alt+Shift+G`. Chrome may ask you to confirm or change it at `chrome://extensions/shortcuts`; on Firefox it's under `about:addons` → gear icon → `Manage Extension Shortcuts`.
+To change the grouping shortcut, open `chrome://extensions/shortcuts` in Chrome or `about:addons` → gear icon → **Manage Extension Shortcuts** in Firefox.
 
 Groups are collapsed by default after grouping. Pinned tabs are skipped by default because the browser keeps pinned tabs outside normal tab groups.
 
@@ -69,6 +51,10 @@ Protected pinned tabs are always kept. Otherwise, active tabs take priority, wit
 
 ## Grouping Rules
 
+Start with eight built-in rules for Email, Social Media, Video & Streaming, Shopping, News, Docs & Productivity, Dev & Coding, and AI Tools. Try entering `https://docs.github.com` in **Test a rule**. With the default rules, the result is **Dev & Coding**.
+
+![Searching for github.com and testing a URL in the rule editor](docs/images/rule-tester.png)
+
 Search by rule name or match conditions. Select a rule to edit it, use the arrows to change its priority, or undo a deletion before saving. **Test a rule** checks a URL and optional page title against all current rules, including unsaved edits and rules hidden by search. It does not load the URL.
 
 Numbered rules are evaluated from top to bottom. Separate multiple values in a field with commas. To match a literal comma, type `\,`. For a literal backslash, type `\\`. For example, `a\,b, c` matches either `a,b` or `c`.
@@ -86,6 +72,23 @@ At the top of **Grouping Rules**, **Catch-all · Group all other tabs** (off by 
 ## Backup
 
 Settings are stored in local extension storage (not sync storage) so larger rule sets are not constrained by sync's small per-item quota. Use `Export JSON` on the options page to move settings between browsers/profiles/machines, and `Import JSON` to restore them. A bare JSON array replaces only the rules and preserves the other saved settings. Import validates the file and asks for confirmation before replacing settings. Unsaved edits are discarded on confirmation.
+
+## Load from source
+
+This Manifest V3 extension uses plain JavaScript modules. No bundler or dependency installation is required.
+
+**Chrome**
+
+1. Open `chrome://extensions` and enable **Developer mode**.
+2. Select **Load unpacked** and choose the repository root, or the extracted Chrome release ZIP.
+
+**Firefox 140+**
+
+1. Run `./build-firefox.sh` from the repository root. The script copies the extension into `firefox-build/` with the Firefox manifest. Skip this step if you extracted the Firefox release ZIP.
+2. Open `about:debugging#/runtime/this-firefox` and choose **Load Temporary Add-on…**.
+3. Select `firefox-build/manifest.json` or the `manifest.json` in the extracted Firefox package.
+
+Firefox unloads temporary add-ons on restart. After editing the source, rerun `./build-firefox.sh` and reload the extension. If you have [web-ext](https://github.com/mozilla/web-ext) installed, `web-ext run --source-dir=firefox-build` launches Firefox and watches the copied files for changes.
 
 ## Project structure
 
@@ -111,7 +114,7 @@ The extension logic is split into focused ES modules under `src/`:
 
 All actions receive an explicit `windowId` (resolved by the popup, which has a real associated window, or supplied by the `commands` listener for the keyboard shortcut) rather than calling `windows.getCurrent()` from the background script, which cannot reliably resolve the active window there.
 
-`manifest.firefox.json` is Firefox's own manifest (Chrome and Firefox can't share one — see Install above); `build-firefox.sh` assembles it with a copy of the shared source into the gitignored `firefox-build/` folder that Firefox actually loads.
+`manifest.firefox.json` is Firefox's own manifest (Chrome and Firefox can't share one — see [Load from source](#load-from-source)); `build-firefox.sh` assembles it with a copy of the shared source into the gitignored `firefox-build/` folder that Firefox actually loads.
 
 ## Tests
 
