@@ -18,7 +18,7 @@ export {
 
 export { classifyTab, tabSortKey } from "./src/classifier.js";
 
-export { getOptions, saveOptions, resetOptions, mergeOptions } from "./src/options-store.js";
+export { getOptions, saveOptions, importOptions, resetOptions, mergeOptions } from "./src/options-store.js";
 
 export { validateRules, validateRule, ValidationError } from "./src/validation.js";
 

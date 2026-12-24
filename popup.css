@@ -1,102 +1,70 @@
-:root {
-  color-scheme: light dark;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
-
-body {
-  margin: 0;
-  min-width: 320px;
-  background: Canvas;
-  color: CanvasText;
-}
-
-main {
-  padding: 14px;
-}
-
-header {
-  align-items: center;
+body { width: 364px; font-size: 13px; background: var(--card); }
+main { padding: 16px; }
+header, .scope, #groupButton, #dedupeButton strong, .summary > div:first-child, .count-row {
   display: flex;
-  gap: 12px;
+  align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-h1 {
-  font-size: 16px;
-  line-height: 1.2;
-  margin: 0;
-}
-
-button {
-  border: 1px solid color-mix(in srgb, CanvasText 22%, Canvas);
-  border-radius: 8px;
-  background: color-mix(in srgb, CanvasText 7%, Canvas);
-  color: CanvasText;
-  cursor: pointer;
-  font: inherit;
-  padding: 8px 10px;
-}
-
-button:hover {
-  background: color-mix(in srgb, CanvasText 12%, Canvas);
-}
-
-button:disabled {
-  cursor: wait;
-  opacity: 0.65;
-}
-
-.primary {
-  background: #1a73e8;
-  border-color: #1a73e8;
-  color: white;
-}
-
-.primary:hover {
-  background: #1765cc;
-}
-
-.actions {
-  display: grid;
   gap: 8px;
 }
-
-.summary {
-  border-top: 1px solid color-mix(in srgb, CanvasText 16%, Canvas);
-  margin-top: 14px;
-  padding-top: 12px;
-}
-
-#summaryText,
-#status {
-  color: color-mix(in srgb, CanvasText 72%, Canvas);
-  font-size: 13px;
-  margin: 0;
-}
-
-#counts {
-  display: grid;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.count-row {
-  align-items: center;
-  display: flex;
-  font-size: 13px;
-  justify-content: space-between;
-}
-
-.count-row strong {
+h1 { font-size: 15px; letter-spacing: -.3px; flex: 1; }
+#optionsButton { color: var(--muted); font-size: 12px; padding: 5px 9px; }
+.scope { margin: 16px 0 10px; font-size: 12px; color: var(--muted); font-weight: 550; }
+.segments button { padding: 5px 11px; }
+.actions { display: grid; grid-template-columns: 1fr 1.15fr; gap: 8px; }
+.actions button { text-align: left; padding: 10px 11px; line-height: 1.35; border-radius: 10px; }
+.actions button:not(.primary) { background: var(--field); }
+.actions strong { font-weight: 620; }
+small { display: block; margin-top: 3px; font-size: 12px; font-weight: 400; color: var(--muted); }
+#groupButton { grid-column: 1 / -1; padding: 12px; font-size: 15px; }
+#groupScope { color: white; }
+#groupButton kbd { border-color: #ffffff66; background: #ffffff15; color: white; font-size: 11px; }
+#dupeBadge, .number {
+  border-radius: 6px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 18px;
   font-weight: 600;
-  max-width: 230px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  padding: 0 6px;
+  min-width: 22px;
+  background: var(--page);
+  color: var(--muted);
 }
-
+#dupeBadge { color: var(--warning); background: color-mix(in srgb, currentColor 12%, var(--card)); }
+#dedupeButton:disabled { opacity: 1; color: var(--muted); }
+#status:empty { display: none; }
 #status {
-  min-height: 18px;
-  padding-top: 10px;
+  margin-top: 11px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, var(--line));
+  background: color-mix(in srgb, var(--tone) 8%, var(--card));
+  color: var(--tone);
+  padding: 8px 10px;
+  font-size: 12px;
+  max-height: 78px;
+  overflow: auto;
+  overflow-wrap: anywhere;
 }
+.summary { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 13px; }
+.summary strong { font-weight: 590; }
+#previewPinned { color: var(--muted); font-size: 12px; }
+progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  margin: 9px 0;
+  background: var(--line);
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+}
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--primary); border-radius: 6px; }
+progress::-moz-progress-bar { background: var(--primary); border-radius: 6px; }
+#counts { max-height: 171px; overflow-y: auto; }
+.count-row { padding: 5px 3px 5px 1px; }
+.count-row .truncate { flex: 1; font-weight: 500; }
+.unmatched { padding-top: 8px; margin-top: 4px; color: var(--muted); border-top: 1px dashed var(--line); }
+.unmatched .truncate { font-style: italic; font-weight: 400; }
+.unmatched .dot { border: 1px dashed var(--muted); }

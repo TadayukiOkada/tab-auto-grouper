@@ -4,29 +4,44 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Tab Auto Grouper</title>
+    <link rel="stylesheet" href="src/ui.css">
     <link rel="stylesheet" href="popup.css">
   </head>
   <body>
     <main>
       <header>
+        <img src="icons/icon-48.png" width="26" height="26" alt="">
         <h1>Tab Auto Grouper</h1>
-        <button id="optionsButton" title="Open settings">Settings</button>
+        <button id="optionsButton">Settings <span aria-hidden="true">↗</span></button>
       </header>
-
+      <div class="scope">
+        <span id="scopeLabel">Group in</span>
+        <div class="segments" role="group" aria-labelledby="scopeLabel">
+          <button id="scopeActiveBtn" disabled>This window</button>
+          <button id="scopeAllBtn" disabled>All windows</button>
+        </div>
+      </div>
       <section class="actions" aria-label="Actions">
-        <button id="groupButton" class="primary">Group tabs</button>
-        <button id="sortButton">Sort active window</button>
-        <button id="dedupeButton">Close duplicates</button>
+        <button id="groupButton" class="primary" disabled>
+          <span><strong>Group tabs</strong><small id="groupScope">Loading tabs…</small></span>
+          <kbd id="shortcut">Alt+Shift+G</kbd>
+        </button>
+        <button id="sortButton" disabled>
+          <strong>Sort tabs</strong>
+          <small>This window</small>
+        </button>
+        <button id="dedupeButton" disabled>
+          <strong><span id="dedupeLabel">Close duplicates</span> <span id="dupeBadge" hidden></span></strong>
+          <small id="dedupeScope">Checking…</small>
+        </button>
       </section>
-
-      <section class="summary" aria-live="polite">
-        <div id="summaryText">Loading tabs...</div>
+      <p id="status" role="status"></p>
+      <section class="summary" aria-label="Grouping preview">
+        <div aria-live="polite"><strong id="summaryText">Loading preview…</strong><span id="previewPinned"></span></div>
+        <progress id="matchBar" value="0" max="1" aria-label="Tabs matching rules"></progress>
         <div id="counts"></div>
       </section>
-
-      <p id="status" role="status"></p>
     </main>
-
     <script type="module" src="popup.js"></script>
   </body>
 </html>

@@ -34,11 +34,11 @@ Firefox unloads temporary add-ons when the browser closes, so you'll need to rel
 
 ## Use
 
-Click the extension icon and choose:
+The **Group in** switch saves the grouping scope immediately. The popup lists matches in rule order, with each rule's color, a match percentage bar, and a separate ungrouped row. The group count includes a separate group for each window where a rule matches.
 
-- `Group tabs`: groups matching tabs. Tabs are added to existing groups with matching names.
-- `Sort active window`: arranges tab groups (in rule order) on the left or right side of the tab strip — see `Group position when sorting` below — and orders both ungrouped tabs and the tabs inside each group using the selected `Tab sort method`.
-- `Close duplicates`: closes duplicate tabs according to the settings.
+- **Group tabs** groups matching tabs and reuses existing groups with matching names.
+- **Sort tabs** always works in the current window. It arranges the groups and sorts the tabs inside each group as well as ungrouped tabs.
+- **Close duplicates** displays its own window scope and the number of tabs that would close. If that count grows or the scope changes before the action starts, the popup refreshes so you can review it first.
 
 The default shortcut for grouping is `Alt+Shift+G`. Chrome may ask you to confirm or change it at `chrome://extensions/shortcuts`; on Firefox it's under `about:addons` → gear icon → `Manage Extension Shortcuts`.
 
@@ -46,41 +46,46 @@ Groups are collapsed by default after grouping. Pinned tabs are skipped by defau
 
 ## Options
 
-The options page has a `Behavior` section with these settings:
+Use **Save settings** or Ctrl+S (Cmd+S on Mac) to apply your edits. If a rule is invalid, the editor opens the affected rule. An unsaved change indicator stays visible at the bottom of the page.
 
-- **Group only the active window** — limit `Group tabs`, its automatic sort-after-grouping step, and the popup's match preview to the current window instead of all windows. `Sort active window` (the standalone button) always scopes to the active window regardless of this setting.
-- **Collapse groups after creating them** — when off, the extension leaves each group's collapsed state alone: it doesn't collapse groups, but it doesn't expand them either. Groups collapsed earlier (by hand, or by a run with this setting on) stay collapsed after you turn it off, and tabs added to them stay hidden until you expand the group.
-- **Sort tabs after grouping** — run the sort step automatically whenever `Group tabs` runs.
-- **Leave pinned tabs untouched** — when off, pinned tabs matching a rule are grouped like any other tab; the browser unpins them to do so. When on, `Close duplicates` also keeps pinned tabs and never closes them.
-- **Group position when sorting** — `Left side` (default) packs tab groups right after any pinned tabs, in rule order, with ungrouped tabs following after them. `Right side` places all tab groups at the right end of the tab strip instead, with ungrouped tabs on the left. Groups you created yourself (not backed by a rule) are packed too, after all rule-based groups, in alphabetical order by title.
-- **Tab sort method** — how tabs are ordered by `Sort active window` and by "sort after grouping", both within each group and among ungrouped tabs:
-  - `Rule, then domain, then title` (default) — the original behavior: tabs cluster by matching rule, then by domain, then by title.
-  - `Domain, then subdomain, then path` — clusters tabs by domain first (so `docs.example.com` and `mail.example.com` sort together), then by subdomain, then by the URL's path/query/fragment.
-  - `Most recently used first` — most recently active tabs first.
-  - `Title (A-Z)` — alphabetical by tab title.
+### Grouping
 
-The `Duplicate Tabs` section controls how `Close duplicates` behaves:
+- **Window scope** controls grouping, automatic sorting and the popup preview. It defaults to all normal windows.
+- **Collapse groups after grouping** can collapse all managed groups, leave each window's active group open, or preserve the current state. Settings and backups from older versions keep their previous behavior.
+- **Leave pinned tabs untouched** protects pinned tabs during grouping and duplicate removal. When disabled, grouping a matching pinned tab can unpin it.
 
-- **Scope** — `All windows` (default) or `Active window only`.
-- **Match** — `Same URL, ignoring #fragment` (default), `Exact URL`, or `Same page, ignoring query and #fragment`.
+### Sorting
 
-## Rules
+- **Sort automatically after grouping** applies your tab order every time you group tabs.
+- **Group position** packs groups after pinned tabs on the left (default) or at the right end. Manually created groups without a matching rule follow the rule-based groups in alphabetical order.
+- **Tab order** applies within groups and to ungrouped tabs. Choose rule priority → domain → title (default), domain → subdomain → path, most recently used first, or alphabetical title. URL sorting puts the main domain before its subdomains and recognizes common multi-part suffixes such as `co.jp` and `co.uk`.
 
-Rules are evaluated from top to bottom and edited on the options page. Each rule has:
+### Duplicate Tabs
+
+- **Window scope** can be all windows (default) or the active window only, independently of grouping.
+- **URL matching rule** can ignore fragments (default), require an exact URL or ignore both the query and fragment.
+
+Protected pinned tabs are always kept. Otherwise, active tabs take priority, with ties favoring the window that started the action. The extension compares private and regular tabs separately and respects separate cookie stores when the browser supplies their IDs. The two non-exact modes ignore a leading `www.` as well.
+
+## Grouping Rules
+
+Search by rule name or match conditions. Select a rule to edit it, use the arrows to change its priority, or undo a deletion before saving. **Test a rule** checks a URL and optional page title against all current rules, including unsaved edits and rules hidden by search. It does not load the URL.
+
+Numbered rules are evaluated from top to bottom. Separate multiple values in a field with commas. To match a literal comma, type `\,`. For a literal backslash, type `\\`. For example, `a\,b, c` matches either `a,b` or `c`.
 
 - **Name** — the tab group title (must be unique).
 - **Color** — one of `grey`, `blue`, `red`, `yellow`, `green`, `pink`, `purple`, `cyan`, `orange`.
-- **Domains** — comma-separated. Matches the exact domain and its subdomains (`github.com` matches `docs.github.com`). Match-pattern-style values such as `*://*.github.com/*` are also accepted.
-- **URL contains** — comma-separated substrings matched against the full URL.
+- **Domains** — comma-separated. Matches the exact domain and its subdomains (`github.com` matches `docs.github.com`). Match patterns such as `*://*.github.com/*` are accepted. Put paths and queries in **URL contains**.
+- **URL contains** — comma-separated substrings matched against the encoded and decoded URL, so a keyword like `日本` matches its percent-encoded form.
 - **Title keywords** — comma-separated substrings matched against the tab title (case-insensitive). Latin keywords match whole words only (`IRA` does not match `Iran`); Japanese/CJK keywords match as plain substrings.
 
 ### Catch-all group
 
-At the top of the `Rules` section, `Group all other tabs` (off by default) adds an optional catch-all group for web (`http`/`https`) tabs that don't match any rule (non-web tabs such as `chrome://` or `about:` are skipped). When enabled, you can set its name (default `Others`) and color. When sorting, the catch-all group is placed after all other rule-based groups (before any manually created groups).
+At the top of **Grouping Rules**, **Catch-all · Group all other tabs** (off by default) adds an optional catch-all group for web (`http`/`https`) tabs that don't match any rule (non-web tabs such as `chrome://` or `about:` are skipped). When enabled, you can set its name (default `Others`) and color. When sorting, the catch-all group is placed after all other rule-based groups (before any manually created groups).
 
 ## Backup
 
-Settings are stored in local extension storage (not sync storage) so larger rule sets are not constrained by sync's small per-item quota. Use `Export settings (JSON)` on the options page to move settings between browsers/profiles/machines, and `Import settings` to restore them. The importer also accepts a bare JSON array of rules.
+Settings are stored in local extension storage (not sync storage) so larger rule sets are not constrained by sync's small per-item quota. Use `Export JSON` on the options page to move settings between browsers/profiles/machines, and `Import JSON` to restore them. A bare JSON array replaces only the rules and preserves the other saved settings. Import validates the file and asks for confirmation before replacing settings. Unsaved edits are discarded on confirmation.
 
 ## Project structure
 
@@ -90,6 +95,9 @@ The extension logic is split into focused ES modules under `src/`:
 - `constants.js` — default rules, default options, and enum/quota constants (data only).
 - `logger.js` — debug-flag-gated logging.
 - `url-utils.js` — URL, hostname, and domain-pattern helpers (pure functions).
+- `ui.js` and `ui.css` — shared shortcut display and styles for both pages.
+- `rule-editor.js` — rule cards, search, live matching and undo.
+- `rule-fields.js` — converts between editor text and lists of match terms.
 - `validation.js` — rule/type validation and small type guards.
 - `options-store.js` — reading, normalizing, validating, and persisting settings.
 - `classifier.js` — matching a tab to a rule and building the default sort key.
@@ -104,6 +112,10 @@ The extension logic is split into focused ES modules under `src/`:
 All actions receive an explicit `windowId` (resolved by the popup, which has a real associated window, or supplied by the `commands` listener for the keyboard shortcut) rather than calling `windows.getCurrent()` from the background script, which cannot reliably resolve the active window there.
 
 `manifest.firefox.json` is Firefox's own manifest (Chrome and Firefox can't share one — see Install above); `build-firefox.sh` assembles it with a copy of the shared source into the gitignored `firefox-build/` folder that Firefox actually loads.
+
+## Tests
+
+Run `node --test tests/unit.test.mjs` with Node.js (tested on 22.22.1). The tests use the built-in Node test runner and a mock browser API. No package installation is needed.
 
 ## Debugging
 

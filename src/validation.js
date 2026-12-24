@@ -9,7 +9,11 @@ import {
   DUPLICATE_SCOPES,
   TAB_SORT_METHODS
 } from "./constants.js";
-import { normalizeGroupTitle } from "./url-utils.js";
+import {
+  normalizeGroupTitle,
+  normalizeDomainPattern,
+  domainPatternHasPath
+} from "./url-utils.js";
 
 /** @returns {boolean} true if value is a plain non-null object (not array). */
 export function isPlainObject(value) {
@@ -74,10 +78,23 @@ export function validateRule(rule, index) {
   if (rule.catchAll !== undefined && typeof rule.catchAll !== "boolean") {
     throw new ValidationError(`Rule "${rule.name}" field "catchAll" must be a boolean.`);
   }
+  const domains = toStringArray(rule.domains);
+  for (const domain of domains) {
+    const normalized = normalizeDomainPattern(domain);
+    if (!normalized) {
+      throw new ValidationError(`Rule "${rule.name}" has an invalid domain "${domain}".`);
+    }
+    if (domainPatternHasPath(domain)) {
+      throw new ValidationError(
+        `Rule "${rule.name}" domain "${domain}" includes a path or query. ` +
+          `Use "URL contains" for path matching, or enter just the domain (e.g. "${normalized}").`
+      );
+    }
+  }
   // A rule that matches nothing is almost certainly a mistake worth flagging
   // — unless it's an intentional catch-all for "everything else".
   const hasCriteria =
-    toStringArray(rule.domains).length > 0 ||
+    domains.length > 0 ||
     toStringArray(rule.urlIncludes).length > 0 ||
     toStringArray(rule.titleKeywords).length > 0;
   if (!hasCriteria && !rule.catchAll) {
@@ -97,19 +114,30 @@ export function validateRules(rules) {
   if (!Array.isArray(rules)) {
     throw new ValidationError("Rules must be an array.");
   }
-  rules.forEach(validateRule);
+  rules.forEach((rule, index) => {
+    try {
+      validateRule(rule, index);
+    } catch (error) {
+      error.ruleIndex = index;
+      throw error;
+    }
+  });
 
   const seen = new Set();
   const duplicates = new Set();
-  for (const rule of rules) {
+  let duplicateIndex;
+  for (const [index, rule] of rules.entries()) {
     const key = normalizeGroupTitle(rule.name);
     if (seen.has(key)) {
+      duplicateIndex ??= index;
       duplicates.add(rule.name.trim());
     }
     seen.add(key);
   }
   if (duplicates.size > 0) {
-    throw new ValidationError(`Duplicate rule names are not allowed: ${[...duplicates].join(", ")}`);
+    const error = new ValidationError(`Duplicate rule names are not allowed: ${[...duplicates].join(", ")}`);
+    error.ruleIndex = duplicateIndex;
+    throw error;
   }
 
   const catchAllCount = rules.filter((rule) => rule.catchAll).length;
@@ -136,6 +164,7 @@ export const ENUMS = Object.freeze({
 const BOOLEAN_OPTION_FIELDS = [
   "activeWindowOnly",
   "collapseGroups",
+  "keepActiveGroupOpen",
   "skipPinnedTabs",
   "sortAfterGrouping"
 ];

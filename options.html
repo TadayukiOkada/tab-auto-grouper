@@ -4,120 +4,174 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Tab Auto Grouper Settings</title>
+    <link rel="stylesheet" href="src/ui.css">
     <link rel="stylesheet" href="options.css">
   </head>
   <body>
-    <main>
-      <header>
-        <h1>Tab Auto Grouper Settings</h1>
+    <main id="settings" inert>
+      <header class="brand">
+        <img src="icons/icon-48.png" width="38" height="38" alt="">
+        <h1>Tab Auto Grouper <span>Settings</span></h1>
       </header>
 
       <section>
-        <h2>Behavior</h2>
-        <label>
-          <input type="checkbox" id="activeWindowOnly">
-          Group only the active window
-        </label>
-        <label>
-          <input type="checkbox" id="collapseGroups">
-          Collapse groups after creating them
-        </label>
-        <label>
-          <input type="checkbox" id="sortAfterGrouping">
-          Sort tabs after grouping
-        </label>
-        <label title="When off, pinned tabs that match a rule are grouped like any other tab — the browser unpins them to do so.">
-          <input type="checkbox" id="skipPinnedTabs">
-          Leave pinned tabs untouched
-        </label>
-        <label>
-          Group position when sorting
-          <select id="groupPosition">
-            <option value="left">Left side</option>
-            <option value="right">Right side</option>
+        <header>
+          <h2>Grouping</h2>
+          <kbd id="shortcut" title="Group tabs">Alt+Shift+G</kbd>
+        </header>
+        <label class="row">
+          <span>Window scope<small>Applies to grouping, automatic sorting and the popup preview.</small></span>
+          <select id="activeWindowOnly">
+            <option value="allWindows">All windows</option>
+            <option value="activeWindow">Active window only</option>
           </select>
         </label>
-        <label>
-          Tab sort method
+        <label class="row">
+          <span>Collapse groups after grouping<small>Only groups named in your rules are affected.</small></span>
+          <select id="collapseGroups">
+            <option value="all">Collapse all managed groups</option>
+            <option value="exceptActive">Collapse all except the active group</option>
+            <option value="none">Keep current state</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Leave pinned tabs untouched<small>Protects pins from grouping and duplicate removal. Turning this off lets the browser unpin tabs to group them.</small></span>
+          <input type="checkbox" role="switch" id="skipPinnedTabs">
+        </label>
+      </section>
+
+      <section>
+        <header><h2>Sorting</h2></header>
+        <label class="row">
+          <span>Sort automatically after grouping<small>Sort tabs within each group and among ungrouped tabs.</small></span>
+          <input type="checkbox" role="switch" id="sortAfterGrouping">
+        </label>
+        <div class="row">
+          <span id="positionLabel">Group position<small>Place groups on the left or right side of the tab strip.</small></span>
+          <div class="segments" id="groupPosition" role="radiogroup" aria-labelledby="positionLabel">
+            <label><input type="radio" name="position" value="left"><span><i aria-hidden="true"></i>Left</span></label>
+            <label><input type="radio" name="position" value="right"><span><i aria-hidden="true"></i>Right</span></label>
+          </div>
+        </div>
+        <label class="row">
+          <span>Tab order<small>Used for both automatic sorting and Sort tabs.</small></span>
           <select id="tabSortMethod">
-            <option value="default">Rule, then domain, then title</option>
-            <option value="url">Domain, then subdomain, then path</option>
+            <option value="default">Rule priority → Domain → Title</option>
+            <option value="url">Domain → Subdomain → Path</option>
             <option value="recency">Most recently used first</option>
-            <option value="title">Title (A-Z)</option>
+            <option value="title">Title (A–Z)</option>
           </select>
         </label>
       </section>
 
       <section>
-        <h2>Duplicate Tabs</h2>
-        <label>
-          Scope
+        <header><h2>Duplicate Tabs</h2></header>
+        <label class="row">
+          <span>Window scope<small>Choose where to look for duplicates, independently of grouping.</small></span>
           <select id="closeDuplicateScope">
             <option value="allWindows">All windows</option>
             <option value="activeWindow">Active window only</option>
           </select>
         </label>
-        <label>
-          Match
+        <label class="row">
+          <span>URL matching rule<small id="matchHint"></small></span>
           <select id="duplicateMatch">
-            <option value="withoutHash">Same URL, ignoring #fragment</option>
+            <option value="withoutHash">Ignore #fragment</option>
             <option value="exact">Exact URL</option>
-            <option value="withoutHashOrQuery">Same page, ignoring query and #fragment</option>
+            <option value="withoutHashOrQuery">Ignore ?query and #fragment</option>
           </select>
         </label>
       </section>
 
-      <section>
-        <h2>Rules</h2>
-        <p class="hint">
-          Rules are evaluated from top to bottom. Domains match both the exact domain and subdomains.
-          Separate multiple values with commas.
-        </p>
+      <section id="rulesSection">
+        <header>
+          <h2>Grouping Rules <span id="ruleCount"></span></h2>
+          <div class="tools">
+            <input id="ruleSearch" type="search" placeholder="Search rules or domains" aria-label="Search rules or domains">
+            <button class="primary" id="addRuleButton">+ Add rule</button>
+          </div>
+        </header>
 
-        <div class="catchall-box">
-          <label class="catchall-toggle">
-            <input type="checkbox" id="catchAllEnabled">
-            <span>Group all other tabs</span>
+        <div id="catchAllBox">
+          <label class="row">
+            <span>Catch-all · Group all other tabs<small>Checked last. Unmatched web tabs go into this group after all other rule-based groups.</small></span>
+            <input type="checkbox" role="switch" id="catchAllEnabled">
           </label>
-          <p class="hint catchall-hint">
-            Tabs that don't match any rule below are placed into this group.
-            When sorting, it always goes last.
-          </p>
-          <div class="catchall-fields" id="catchAllFields">
-            <label class="rule-field catchall-name">
-              <span>Name</span>
-              <input type="text" id="catchAllName" placeholder="Others">
-            </label>
-            <label class="rule-field rule-color">
-              <span>Color</span>
-              <select id="catchAllColor" class="rule-color-select"></select>
-            </label>
+          <div id="catchAllFields" class="fields" hidden>
+            <label>Name<input type="text" id="catchAllName" placeholder="Others"></label>
+            <fieldset><legend>Color</legend><div class="swatches" id="catchAllColor"></div></fieldset>
           </div>
         </div>
-
-        <div id="rulesContainer"></div>
-        <button id="addRuleButton">+ Add rule</button>
-      </section>
-
-      <section>
-        <h2>Backup</h2>
-        <p class="hint">
-          Export writes all settings (rules and behavior) to a JSON file. Import restores them.
-        </p>
-        <div class="button-row">
-          <button id="exportButton">Export settings (JSON)</button>
-          <button id="importButton">Import settings</button>
-          <input type="file" id="importFile" accept="application/json,.json" hidden>
+        <div class="tester">
+          <label for="testerUrl">Test a rule</label>
+          <input id="testerUrl" type="text" inputmode="url" placeholder="https://docs.github.com" autocomplete="off" spellcheck="false">
+          <input id="testerTitle" type="text" aria-label="Test page title" placeholder="Page title (optional)" autocomplete="off">
+          <output id="testerResult" for="testerUrl testerTitle"></output>
         </div>
+        <div class="rule-bar">
+          <small>First match wins. Select a rule to edit.</small>
+          <button id="toggleAll">Expand all</button>
+        </div>
+        <div id="undoBar" hidden>
+          <span id="undoMessage" role="status" class="truncate"></span>
+          <button id="undoButton">Undo</button>
+        </div>
+        <div id="rulesContainer"></div>
+        <p id="emptyRules" hidden></p>
       </section>
 
-      <footer>
-        <button id="saveButton" class="primary">Save</button>
-        <button id="resetButton">Reset defaults</button>
-        <span id="status" role="status"></span>
-      </footer>
+      <section class="backup">
+        <header>
+          <div><h2>Backup &amp; Reset</h2><small>Export current settings or restore a JSON backup.</small></div>
+          <div class="tools">
+            <button id="exportButton">Export JSON</button>
+            <button id="importButton">Import JSON</button>
+            <input type="file" id="importFile" accept="application/json,.json" hidden>
+            <button id="resetButton" class="danger">Reset defaults</button>
+          </div>
+        </header>
+      </section>
     </main>
+    <footer>
+      <div>
+        <div class="save-state">
+          <span id="dirtyState" role="status">Loading settings…</span>
+          <p id="status" role="status"></p>
+        </div>
+        <kbd id="saveHint">Ctrl + S</kbd>
+        <button id="saveButton" class="primary" disabled>Save settings</button>
+      </div>
+    </footer>
 
+    <template id="ruleTemplate">
+      <article class="rule-card">
+        <div class="rule-header">
+          <button class="disclosure" aria-expanded="false">
+            <span class="rank"></span>
+            <span class="dot"></span>
+            <strong class="rule-title truncate"></strong>
+            <span class="rule-summary truncate"></span>
+          </button>
+          <div class="rule-controls">
+            <button class="move-up" title="Move up">↑</button>
+            <button class="move-down" title="Move down">↓</button>
+            <button class="danger delete">Delete</button>
+          </div>
+        </div>
+        <div class="fields" hidden></div>
+      </article>
+    </template>
+    <template id="fieldsTemplate">
+      <label>Name<input type="text" class="rule-name-input" data-field="name" placeholder="Group name"></label>
+      <fieldset><legend>Color</legend><div class="swatches"></div></fieldset>
+      <label class="full">Domains
+        <textarea rows="2" class="rule-domains-input" data-field="domains" spellcheck="false" placeholder="github.com, gitlab.com"></textarea>
+        <small>Includes subdomains. Separate domains with commas or line breaks.</small>
+      </label>
+      <label>URL contains<input type="text" class="rule-url-input" data-field="urlIncludes" placeholder="/pulls, ?tab=repositories"></label>
+      <label>Title keywords<input type="text" class="rule-title-input" data-field="titleKeywords" placeholder="News, Sports"></label>
+      <small class="full">Separate values with commas. Use <code>\,</code> for a literal comma and <code>\\</code> for a backslash.</small>
+    </template>
     <script type="module" src="options.js"></script>
   </body>
 </html>

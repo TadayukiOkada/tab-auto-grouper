@@ -78,9 +78,9 @@ export async function findTargetGroup(windowId, rule, rules) {
 /**
  * Merge duplicate same-named managed groups within one window into a single
  * canonical group.
- * @returns {Promise<{ merged: number, failed: number }>}
+ * @returns {Promise<{ merged: number, failed: number, failedGroupUpdates: number }>}
  */
-async function mergeDuplicatesInWindow(windowId, rules) {
+async function mergeDuplicatesInWindow(windowId, rules, signal) {
   const managed = await getManagedGroups(windowId, rules);
   const byTitle = new Map();
   for (const item of managed) {
@@ -90,6 +90,7 @@ async function mergeDuplicatesInWindow(windowId, rules) {
   }
 
   let merged = 0;
+  let failedGroupUpdates = 0;
   let failed = 0;
 
   for (const items of byTitle.values()) {
@@ -103,10 +104,11 @@ async function mergeDuplicatesInWindow(windowId, rules) {
     withInfo.sort(byStartThenId);
 
     const canonical = withInfo[0];
-    await updateGroup(canonical.group.id, {
+    const updated = await updateGroup(canonical.group.id, {
       title: canonical.rule.name,
       color: canonical.rule.color || "grey"
-    });
+    }, signal);
+    if (!updated) failedGroupUpdates += 1;
 
     for (const duplicate of withInfo.slice(1)) {
       const dupTabs = await queryGroupTabs(windowId, duplicate.group.id);
@@ -114,7 +116,7 @@ async function mergeDuplicatesInWindow(windowId, rules) {
         merged += 1;
         continue;
       }
-      const result = await addTabsToGroup(canonical.group.id, dupTabs.map((t) => t.id));
+      const result = await addTabsToGroup(canonical.group.id, dupTabs.map((t) => t.id), windowId, signal);
       if (result.failed > 0) {
         failed += 1;
       } else {
@@ -123,23 +125,26 @@ async function mergeDuplicatesInWindow(windowId, rules) {
     }
   }
 
-  return { merged, failed };
+  return { merged, failed, failedGroupUpdates };
 }
 
 /**
  * Merge duplicate managed groups across the target window(s).
- * @returns {Promise<{ merged: number, failed: number }>}
+ * @returns {Promise<{ merged: number, failed: number, failedGroupUpdates: number }>}
  */
-export async function mergeDuplicateGroups({ rules, activeWindowOnly, windowId }) {
+export async function mergeDuplicateGroups({ rules, activeWindowOnly, windowId, signal }) {
   const windowIds = await resolveWindowIds(activeWindowOnly, windowId);
   let merged = 0;
+  let failedGroupUpdates = 0;
   let failed = 0;
   for (const wid of windowIds) {
-    const result = await mergeDuplicatesInWindow(wid, rules);
+    signal?.throwIfAborted();
+    const result = await mergeDuplicatesInWindow(wid, rules, signal);
     merged += result.merged;
+    failedGroupUpdates += result.failedGroupUpdates;
     failed += result.failed;
   }
-  return { merged, failed };
+  return { merged, failed, failedGroupUpdates };
 }
 
 /**
@@ -209,7 +214,7 @@ function isAlreadyPacked(ordered, tabs, pinnedCount, toLeft) {
  *
  * @returns {Promise<{ moved: number, failed: number }>}
  */
-export async function packGroups({ rules, groupPosition, activeWindowOnly, windowId, includeAllGroups = true }) {
+export async function packGroups({ rules, groupPosition, activeWindowOnly, windowId, signal, includeAllGroups = true }) {
   const ruleOrder = new Map(rules.map((rule, index) => [normalizeGroupTitle(rule.name), index]));
   const toLeft = groupPosition === "left";
   const windowIds = await resolveWindowIds(activeWindowOnly, windowId);
@@ -220,6 +225,7 @@ export async function packGroups({ rules, groupPosition, activeWindowOnly, windo
   let failed = 0;
 
   for (const wid of windowIds) {
+    signal?.throwIfAborted();
     const tabs = await queryTabs(wid);
     const pinnedCount = tabs.filter((tab) => tab.pinned).length;
     const groups = await queryGroups(wid);
@@ -246,7 +252,7 @@ export async function packGroups({ rules, groupPosition, activeWindowOnly, windo
       if (toLeft && before.start === pinnedCount) {
         continue; // already anchored left
       }
-      const ok = await moveGroup(group.id, targetIndex);
+      const ok = await moveGroup(group.id, targetIndex, signal);
       if (ok) {
         moved += 1;
       } else {
@@ -258,46 +264,52 @@ export async function packGroups({ rules, groupPosition, activeWindowOnly, windo
   return { moved, failed };
 }
 
+// Sort one contiguous range. Mirror successful moves locally because
+// moving a tab changes the indices of other tabs in the same range.
+export async function sortTabRange(tabs, compareTabs, signal) {
+  if (tabs.length < 2) return { moved: 0, failed: 0 };
+  const start = tabs[0].index;
+  const current = [...tabs];
+  const ordered = [...tabs].sort(compareTabs);
+  let moved = 0;
+  for (const [offset, tab] of ordered.entries()) {
+    const position = current.indexOf(tab, offset);
+    if (position === offset) continue;
+    if (!(await moveTab(tab.id, start + offset, signal))) {
+      // The remaining positions depend on this move. Leave this range alone.
+      return { moved, failed: 1 };
+    }
+    current.splice(position, 1);
+    current.splice(offset, 0, tab);
+    moved += 1;
+  }
+  return { moved, failed: 0 };
+}
+
 /**
  * Reorder the tabs inside each group (any group, managed or not) using the
  * given comparator, without changing which group a tab belongs to or where
  * the group itself sits in the tab strip — each group's tabs are re-laid-out
  * within the group's own contiguous index range.
- * @param {{ activeWindowOnly: boolean, windowId: number | undefined, compareTabs: (a: chrome.tabs.Tab, b: chrome.tabs.Tab) => number }} params
- * @returns {Promise<{ moved: number }>}
+ * @param {{ activeWindowOnly: boolean, windowId: number | undefined, compareTabs: (a: chrome.tabs.Tab, b: chrome.tabs.Tab) => number, signal?: AbortSignal }} params
+ * @returns {Promise<{ moved: number, failed: number }>}
  */
-export async function sortTabsWithinGroups({ activeWindowOnly, windowId, compareTabs }) {
+export async function sortTabsWithinGroups({ activeWindowOnly, windowId, compareTabs, signal }) {
   const windowIds = await resolveWindowIds(activeWindowOnly, windowId);
   let moved = 0;
+  let failed = 0;
 
   for (const wid of windowIds) {
+    signal?.throwIfAborted();
     const groups = await queryGroups(wid);
     for (const group of groups) {
+      signal?.throwIfAborted();
       const tabs = await queryGroupTabs(wid, group.id);
-      if (tabs.length < 2) {
-        continue;
-      }
-      const start = tabs[0].index;
-      const ordered = [...tabs].sort(compareTabs);
-      // `current` mirrors the live order of this group's tabs so each move is
-      // checked against where a tab actually is, not its pre-sort snapshot
-      // index (which earlier moves in this loop can shift).
-      const current = [...tabs];
-      for (let offset = 0; offset < ordered.length; offset += 1) {
-        const tab = ordered[offset];
-        const targetIndex = start + offset;
-        const currentPos = current.indexOf(tab);
-        if (currentPos !== offset) {
-          const ok = await moveTab(tab.id, targetIndex);
-          if (ok) {
-            moved += 1;
-            current.splice(currentPos, 1);
-            current.splice(offset, 0, tab);
-          }
-        }
-      }
+      const result = await sortTabRange(tabs, compareTabs, signal);
+      moved += result.moved;
+      failed += result.failed;
     }
   }
 
-  return { moved };
+  return { moved, failed };
 }

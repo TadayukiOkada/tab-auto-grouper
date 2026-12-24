@@ -7,7 +7,7 @@
 export const STORAGE_KEY = "tabAutoGrouperOptions";
 
 /** Current settings schema version. Bump when the shape of stored options changes. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** Valid tab group colors (the WebExtensions tabGroups.ColorEnum, shared by Chrome and Firefox). */
 export const GROUP_COLORS = Object.freeze([
@@ -116,6 +116,7 @@ export const DEFAULT_OPTIONS = Object.freeze({
   rules: DEFAULT_RULES,
   activeWindowOnly: false,
   collapseGroups: true,
+  keepActiveGroupOpen: false,
   closeDuplicateScope: "allWindows",
   duplicateMatch: "withoutHash",
   skipPinnedTabs: true,

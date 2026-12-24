@@ -27,7 +27,7 @@ function titleHasKeyword(title, keyword) {
     if (index === -1) {
       return false;
     }
-    const before = title.slice(0, index).slice(-1);
+    const before = title.charAt(index - 1);
     const after = title.charAt(index + keyword.length);
     const startOk = !checkStart || !before || !WORD_CHAR.test(before);
     const endOk = !checkEnd || !after || !WORD_CHAR.test(after);
@@ -36,6 +36,23 @@ function titleHasKeyword(title, keyword) {
     }
     from = index + 1;
   }
+}
+
+/**
+ * Substring match against a URL (both raw percent-encoded href and decoded
+ * UTF-8 text, so non-ASCII substrings like Japanese paths/queries match).
+ * Empty/whitespace-only needles never match.
+ * @param {string} url lowercased raw href
+ * @param {string} decodedUrl lowercased decoded href
+ * @param {unknown} needle
+ * @returns {boolean}
+ */
+function urlMatchesNeedle(url, decodedUrl, needle) {
+  const wanted = String(needle ?? "").trim().toLowerCase();
+  if (!wanted) {
+    return false;
+  }
+  return url.includes(wanted) || (decodedUrl !== url && decodedUrl.includes(wanted));
 }
 
 /**
@@ -57,6 +74,12 @@ export function classifyTab(tab, rules) {
   }
 
   const url = parsed.href.toLowerCase();
+  let decodedUrl = url;
+  try {
+    decodedUrl = decodeURIComponent(parsed.href).toLowerCase();
+  } catch {
+    // Malformed percent-encoding in URL; fall back to raw href.
+  }
   const title = (tab.title || "").toLowerCase();
   let catchAllRule = null;
 
@@ -75,7 +98,7 @@ export function classifyTab(tab, rules) {
 
     const matches =
       domains.some((domain) => domainMatches(parsed.hostname, domain)) ||
-      urlIncludes.some((needle) => url.includes(String(needle).toLowerCase())) ||
+      urlIncludes.some((needle) => urlMatchesNeedle(url, decodedUrl, needle)) ||
       titleKeywords.some((keyword) => titleHasKeyword(title, String(keyword).toLowerCase()));
 
     if (matches) {
@@ -100,5 +123,6 @@ export function tabSortKey(tab, rules) {
   const groupName = rule ? rule.name : "zzz-ungrouped";
   const host = parsed ? normalizeHost(parsed.hostname) : "";
   const title = (tab.title || "").toLowerCase();
-  return `${String(ruleIndex).padStart(3, "0")}|${groupName}|${host}|${title}`;
+  const width = Math.max(3, String(rules.length).length);
+  return `${String(ruleIndex).padStart(width, "0")}|${groupName}|${host}|${title}`;
 }

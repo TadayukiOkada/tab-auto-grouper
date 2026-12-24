@@ -15,7 +15,7 @@ import { debug, error } from "./logger.js";
 import { extensionApi } from "./runtime.js";
 
 /** tabGroups.TAB_GROUP_ID_NONE, resolved defensively. */
-export const NO_GROUP = extensionApi.tabGroups?.TAB_GROUP_ID_NONE ?? -1;
+export const NO_GROUP = extensionApi?.tabGroups?.TAB_GROUP_ID_NONE ?? -1;
 
 /** Await a fixed delay. Used to let the tab strip settle between operations. */
 export function sleep(ms) {
@@ -148,7 +148,8 @@ export async function queryGroupTabs(windowId, groupId) {
 }
 
 /** Update a group's title/color/collapsed state. Best-effort. */
-export async function updateGroup(groupId, props) {
+export async function updateGroup(groupId, props, signal) {
+  signal?.throwIfAborted();
   try {
     await extensionApi.tabGroups.update(groupId, props);
     return true;
@@ -159,8 +160,8 @@ export async function updateGroup(groupId, props) {
 }
 
 /** Collapse a group. Best-effort. */
-export async function collapseGroup(groupId) {
-  return updateGroup(groupId, { collapsed: true });
+export async function collapseGroup(groupId, signal) {
+  return updateGroup(groupId, { collapsed: true }, signal);
 }
 
 /**
@@ -169,7 +170,8 @@ export async function collapseGroup(groupId) {
  * exact resulting index and retrying is what previously wedged group moves.
  * @returns {Promise<boolean>} whether the move call succeeded
  */
-export async function moveGroup(groupId, index) {
+export async function moveGroup(groupId, index, signal) {
+  signal?.throwIfAborted();
   try {
     await extensionApi.tabGroups.move(groupId, { index });
     return true;
@@ -180,7 +182,8 @@ export async function moveGroup(groupId, index) {
 }
 
 /** Move a single tab to an index. Best-effort. */
-export async function moveTab(tabId, index) {
+export async function moveTab(tabId, index, signal) {
+  signal?.throwIfAborted();
   try {
     await extensionApi.tabs.move(tabId, { index });
     return true;
@@ -191,7 +194,8 @@ export async function moveTab(tabId, index) {
 }
 
 /** Ungroup one or more tabs. Best-effort. */
-export async function ungroupTabs(tabIds) {
+export async function ungroupTabs(tabIds, signal) {
+  signal?.throwIfAborted();
   const ids = Array.isArray(tabIds) ? tabIds : [tabIds];
   try {
     await extensionApi.tabs.ungroup(ids);
@@ -203,7 +207,8 @@ export async function ungroupTabs(tabIds) {
 }
 
 /** Remove (close) one or more tabs. Best-effort. */
-export async function removeTabs(tabIds) {
+export async function removeTabs(tabIds, signal) {
+  signal?.throwIfAborted();
   const ids = Array.isArray(tabIds) ? tabIds : [tabIds];
   if (ids.length === 0) {
     return true;
@@ -222,32 +227,39 @@ function sanitizeTabIds(tabIds) {
   return [...new Set(tabIds)].filter((id) => Number.isInteger(id));
 }
 
-/**
- * Run a group() call that can transiently fail while the tab strip is
- * mid-rearrangement. Retries once after a short settle, and only as a last
- * resort ungroups the tabs (which churns the strip) before a final attempt.
- * @returns {Promise<number | null>} group id from the successful call, or null
- */
-async function groupWithRetry(params, ids, label) {
-  const attempt = () => extensionApi.tabs.group(params);
-  try {
-    return await attempt();
-  } catch (firstErr) {
-    debug(`${label} rejected, retrying`, ids, firstErr?.message);
-  }
-  await sleep(80);
-  try {
-    return await attempt();
-  } catch (secondErr) {
-    debug(`${label} rejected again, retrying after ungroup`, ids, secondErr?.message);
-  }
-  await ungroupTabs(ids);
-  await sleep(80);
-  try {
-    return await attempt();
-  } catch (finalErr) {
-    error(`${label} failed after retries`, ids, finalErr);
-    return null;
+// Retry transient tab-strip failures without detaching tabs first. If all
+// attempts fail, tabs in a manual group should still belong to that group.
+async function groupWithRetry(params, windowId, signal) {
+  const { tabIds, groupId } = params;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    signal?.throwIfAborted();
+    if (attempt > 0) {
+      await sleep(80);
+      signal?.throwIfAborted();
+      if (groupId != null && (await getGroup(groupId))?.windowId !== windowId) {
+        return null;
+      }
+      let live;
+      try {
+        live = new Set((await queryTabs(windowId)).map((tab) => tab.id));
+      } catch (err) {
+        debug("Skipping group retry, window unavailable", windowId, err?.message);
+        return null;
+      }
+      if (!tabIds.every((id) => live.has(id))) {
+        return null;
+      }
+    }
+    signal?.throwIfAborted();
+    try {
+      return await extensionApi.tabs.group(params);
+    } catch (err) {
+      if (attempt === 2) {
+        error("tabs.group failed after retries", tabIds, err);
+        return null;
+      }
+      debug("tabs.group rejected, retrying", tabIds, err?.message);
+    }
   }
 }
 
@@ -255,12 +267,12 @@ async function groupWithRetry(params, ids, label) {
  * Add tabs to an existing group.
  * @returns {Promise<{ added: number, failed: number }>}
  */
-export async function addTabsToGroup(groupId, tabIds) {
+export async function addTabsToGroup(groupId, tabIds, windowId, signal) {
   const ids = sanitizeTabIds(tabIds);
   if (ids.length === 0) {
     return { added: 0, failed: 0 };
   }
-  const result = await groupWithRetry({ groupId, tabIds: ids }, ids, "group()");
+  const result = await groupWithRetry({ groupId, tabIds: ids }, windowId, signal);
   return result == null ? { added: 0, failed: ids.length } : { added: ids.length, failed: 0 };
 }
 
@@ -268,10 +280,10 @@ export async function addTabsToGroup(groupId, tabIds) {
  * Create a new group in a window from the given tabs, with retries.
  * @returns {Promise<number | null>} new group id, or null on failure
  */
-export async function createGroup(windowId, tabIds) {
+export async function createGroup(windowId, tabIds, signal) {
   const ids = sanitizeTabIds(tabIds);
   if (ids.length === 0) {
     return null;
   }
-  return groupWithRetry({ tabIds: ids, createProperties: { windowId } }, ids, "create group()");
+  return groupWithRetry({ tabIds: ids, createProperties: { windowId } }, windowId, signal);
 }

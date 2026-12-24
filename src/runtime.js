@@ -7,4 +7,4 @@
 // Every other module talks to the browser through this single export instead
 // of referencing `chrome`/`browser` directly, so it's the only place that
 // needs to know which one is present.
-export const extensionApi = typeof browser !== "undefined" ? browser : chrome;
+export const extensionApi = globalThis.browser ?? globalThis.chrome;

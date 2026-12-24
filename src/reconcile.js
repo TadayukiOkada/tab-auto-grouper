@@ -12,7 +12,6 @@ import {
   queryScopedTabs,
   queryScopedGroups,
   getGroup,
-  updateGroup,
   collapseGroup,
   ungroupTabs,
   moveTab
@@ -34,80 +33,89 @@ export async function getTargetTabs(options, windowId) {
  * moved to the end of their window so they visibly leave the old group; tabs
  * matching a different rule are left for the grouping pass to relocate.
  *
- * @returns {Promise<{ ungrouped: number, failed: number }>}
+ * @returns {Promise<{ ungrouped: number, failed: number, failedTabMoves: number, failedGroupUpdates: number }>}
  */
-export async function ungroupStaleTabs(options, windowId) {
+export async function ungroupStaleTabs(options, windowId, signal) {
   const tabs = await getTargetTabs(options, windowId);
   const byTitle = ruleByTitleMap(options.rules);
 
+  const result = { ungrouped: 0, failed: 0, failedTabMoves: 0, failedGroupUpdates: 0 };
   const groupIds = [...new Set(tabs.filter((t) => t.groupId !== NO_GROUP).map((t) => t.groupId))];
   if (groupIds.length === 0) {
-    return { ungrouped: 0, failed: 0 };
+    return result;
   }
 
   const groupsById = new Map();
   for (const groupId of groupIds) {
+    signal?.throwIfAborted();
     const group = await getGroup(groupId);
     if (group) {
       groupsById.set(groupId, group);
     }
   }
 
-  const stale = [];
+  const collapsed = new Set();
   for (const tab of tabs) {
-    if (tab.groupId === NO_GROUP) {
+    const group = groupsById.get(tab.groupId);
+    if (!group || !byTitle.has(normalizeGroupTitle(group.title))) {
       continue;
     }
-    const currentGroup = groupsById.get(tab.groupId);
-    const currentGroupRule = currentGroup ? byTitle.get(normalizeGroupTitle(currentGroup.title)) : null;
-    if (!currentGroup || !currentGroupRule) {
-      continue; // not a managed group; leave it alone
-    }
-    const expectedRule = classifyTab(tab, options.rules);
-    const expectedTitle = expectedRule ? normalizeGroupTitle(expectedRule.name) : null;
-    if (expectedTitle !== normalizeGroupTitle(currentGroup.title)) {
-      stale.push({ tab, currentGroup, expectedTitle });
-    }
-  }
-
-  if (stale.length === 0) {
-    return { ungrouped: 0, failed: 0 };
-  }
-
-  let ungrouped = 0;
-  let failed = 0;
-  const expanded = new Set();
-
-  for (const { tab, currentGroup, expectedTitle } of stale) {
-    // A collapsed group can hide the fact that tabs left it; expand once first.
-    if (!expanded.has(currentGroup.id)) {
-      await updateGroup(currentGroup.id, { collapsed: false });
-      expanded.add(currentGroup.id);
-    }
-    const ok = await ungroupTabs(tab.id);
-    if (!ok) {
-      failed += 1;
+    // Move tabs matching a different rule directly in the grouping pass.
+    // Detaching them here could lose their old group if the move fails.
+    if (classifyTab(tab, options.rules)) {
       continue;
     }
-    ungrouped += 1;
-    if (!expectedTitle) {
-      await moveTab(tab.id, -1);
+    if (group.collapsed) {
+      collapsed.add(group.id);
+    }
+    if (!(await ungroupTabs(tab.id, signal))) {
+      result.failed += 1;
+      continue;
+    }
+    result.ungrouped += 1;
+    if (!(await moveTab(tab.id, -1, signal))) {
+      result.failedTabMoves += 1;
     }
   }
 
-  return { ungrouped, failed };
+  // Some groups may disappear when their last tab leaves. Only restore
+  // surviving groups if ungrouping actually changed the collapsed state.
+  if (!options.collapseGroups) {
+    for (const groupId of collapsed) {
+      const group = await getGroup(groupId);
+      if (group && !group.collapsed && !(await collapseGroup(groupId, signal))) {
+        result.failedGroupUpdates += 1;
+      }
+    }
+  }
+
+  return result;
 }
 
 /**
  * Collapse all managed groups in scope.
- * @returns {Promise<{ collapsed: number }>}
+ * @returns {Promise<{ collapsed: number, failed: number }>}
  */
-export async function collapseManagedGroups(options, windowId) {
+export async function collapseManagedGroups(options, windowId, signal) {
   const groups = await queryScopedGroups(options.activeWindowOnly, windowId);
+  const activeGroups = new Set();
+  if (options.keepActiveGroupOpen) {
+    const tabs = await queryScopedTabs(options.activeWindowOnly, windowId);
+    for (const tab of tabs) {
+      if (tab.active) activeGroups.add(tab.groupId);
+    }
+  }
   const ruleNames = new Set(options.rules.map((rule) => normalizeGroupTitle(rule.name)));
   const managed = groups.filter((group) => ruleNames.has(normalizeGroupTitle(group.title)));
+  let failed = 0;
+  let collapsed = 0;
   for (const group of managed) {
-    await collapseGroup(group.id);
+    if (activeGroups.has(group.id)) continue;
+    if (group.collapsed || await collapseGroup(group.id, signal)) {
+      collapsed++;
+    } else {
+      failed += 1;
+    }
   }
-  return { collapsed: managed.length };
+  return { collapsed, failed };
 }

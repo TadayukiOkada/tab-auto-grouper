@@ -24,7 +24,8 @@ globalThis.TabAutoGrouper = {
 //
 // A run that hangs (e.g. a browser API call that never settles) would block
 // every later action, so each run is abandoned after ACTION_TIMEOUT_MS. The
-// hung call isn't cancelled, but the queue and its caller move on.
+// browser may finish an in-flight call. Abort the run before advancing
+// the queue so it cannot issue any further mutations.
 const ACTION_TIMEOUT_MS = 120_000;
 let actionQueue = Promise.resolve();
 const queuedByKey = new Map();
@@ -36,11 +37,16 @@ function serialize(key, fn) {
   }
   const run = () => {
     queuedByKey.delete(key);
+    const controller = new AbortController();
     let timer;
     const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error("Action timed out")), ACTION_TIMEOUT_MS);
+      timer = setTimeout(() => {
+        const reason = new Error("Action timed out");
+        controller.abort(reason);
+        reject(reason);
+      }, ACTION_TIMEOUT_MS);
     });
-    return Promise.race([fn(), timeout]).finally(() => clearTimeout(timer));
+    return Promise.race([fn(controller.signal), timeout]).finally(() => clearTimeout(timer));
   };
   const result = actionQueue.then(run, run);
   queuedByKey.set(key, result);
@@ -52,24 +58,24 @@ function serialize(key, fn) {
 }
 
 function enqueueAction(type, payload) {
-  return serialize(`${type}:${JSON.stringify(payload ?? null)}`, () => runAction(type, payload));
+  return serialize(`${type}:${JSON.stringify(payload ?? null)}`, (signal) => runAction(type, payload, signal));
 }
 
 /**
  * Dispatch a popup/command request to the matching action. The popup resolves
  * and passes windowId; actions never guess the current window themselves.
  */
-async function runAction(type, payload) {
+async function runAction(type, payload, signal) {
   const windowId = payload?.windowId;
   switch (type) {
     case "groupTabs":
-      return groupTabs(windowId);
+      return groupTabs(windowId, signal, payload?.expectedActiveWindowOnly);
     case "sortTabs":
-      return sortTabs({ ...(payload || {}), windowId });
+      return sortTabs({ ...(payload || {}), windowId, signal });
     case "closeDuplicateTabs":
-      return closeDuplicateTabs(windowId);
+      return closeDuplicateTabs(windowId, signal, payload?.expectedScope, payload?.expectedCount);
     case "getPreviewTabs":
-      return getPreviewTabs(windowId);
+      return getPreviewTabs(windowId, signal);
     default:
       throw new Error(`Unknown action: ${type}`);
   }

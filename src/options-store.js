@@ -65,6 +65,8 @@ export function mergeOptions(stored) {
     rules,
     activeWindowOnly: typeof stored.activeWindowOnly === "boolean" ? stored.activeWindowOnly : base.activeWindowOnly,
     collapseGroups: typeof stored.collapseGroups === "boolean" ? stored.collapseGroups : base.collapseGroups,
+    // Schema 2 used only collapseGroups. Preserve both old choices by default.
+    keepActiveGroupOpen: stored.collapseGroups !== false && stored.keepActiveGroupOpen === true,
     closeDuplicateScope: oneOf(stored.closeDuplicateScope, ENUMS.DUPLICATE_SCOPES, base.closeDuplicateScope),
     duplicateMatch: oneOf(stored.duplicateMatch, ENUMS.DUPLICATE_MATCH_MODES, base.duplicateMatch),
     skipPinnedTabs: typeof stored.skipPinnedTabs === "boolean" ? stored.skipPinnedTabs : base.skipPinnedTabs,
@@ -81,36 +83,43 @@ export function mergeOptions(stored) {
  * written by older versions that used sync storage.
  * @returns {Promise<typeof DEFAULT_OPTIONS>}
  */
-export async function getOptions() {
+export async function getOptions(signal) {
   const local = await extensionApi.storage.local.get(STORAGE_KEY);
   if (local?.[STORAGE_KEY]) {
     return mergeOptions(local[STORAGE_KEY]);
   }
 
+  signal?.throwIfAborted();
+  let sync;
   try {
-    const sync = await extensionApi.storage.sync.get(STORAGE_KEY);
-    if (sync?.[STORAGE_KEY]) {
-      const migrated = mergeOptions(sync[STORAGE_KEY]);
-      await extensionApi.storage.local.set({ [STORAGE_KEY]: migrated });
-      debug("migrated settings from sync to local storage");
-      return migrated;
-    }
+    sync = await extensionApi.storage.sync.get(STORAGE_KEY);
   } catch (err) {
-    // sync storage can be disabled/unavailable (some Firefox configurations);
-    // don't let a failed legacy-migration read break every action.
+    // Legacy sync storage can be disabled or unavailable.
     debug("storage.sync read failed, skipping migration", err?.message);
   }
+  if (!sync?.[STORAGE_KEY]) {
+    return mergeOptions(null);
+  }
 
-  return mergeOptions(null);
+  const migrated = mergeOptions(sync[STORAGE_KEY]);
+  signal?.throwIfAborted();
+  try {
+    await extensionApi.storage.local.set({ [STORAGE_KEY]: migrated });
+    debug("migrated settings from sync to local storage");
+  } catch (err) {
+    // Do not widen the action's scope just because persisting the copy failed.
+    debug("storage.local migration failed, using sync settings", err?.message);
+  }
+  return migrated;
 }
 
 /**
- * Validate, normalize, and persist options to local storage.
+ * Validate and normalize before asking to overwrite any saved settings.
  * Throws ValidationError on invalid rules or oversized payloads.
  * @param {unknown} options
- * @returns {Promise<typeof DEFAULT_OPTIONS>}
+ * @returns {typeof DEFAULT_OPTIONS}
  */
-export async function saveOptions(options) {
+function prepareOptions(options) {
   // Validate the raw input before mergeOptions' lenient normalization, which
   // would otherwise fall back to the default rules for a missing `rules`
   // array, coerce invalid colors to grey, and drop malformed rule entries.
@@ -133,8 +142,28 @@ export async function saveOptions(options) {
     );
   }
 
+  return normalized;
+}
+
+async function persistOptions(normalized) {
   await extensionApi.storage.local.set({ [STORAGE_KEY]: normalized });
   return normalized;
+}
+
+export async function saveOptions(options) {
+  return persistOptions(prepareOptions(options));
+}
+
+/** A bare rules array replaces only the rules. Return null on cancellation. */
+export async function importOptions(parsed, confirmImport) {
+  const rulesOnly = Array.isArray(parsed);
+  const candidate = rulesOnly ? { ...(await getOptions()), rules: parsed } : parsed;
+  const normalized = prepareOptions(candidate);
+  const confirmed = await confirmImport({ rulesOnly, ruleCount: normalized.rules.length });
+  if (!confirmed) {
+    return null;
+  }
+  return persistOptions(normalized);
 }
 
 /**
